@@ -56,7 +56,7 @@ public class ConstructorTileDrawable<T> extends SortedDrawable{
 		}
 		
 		
-		public ConstructorTileDrawable highlightTexture(GameTexture texture) {
+		public ConstructorTileDrawable<T> highlightTexture(GameTexture texture) {
 			highlightTexture = texture;
 			return this;
 		}
@@ -69,7 +69,10 @@ public class ConstructorTileDrawable<T> extends SortedDrawable{
 			int playerTileX = perspective.getTileX();
 			int playerTileY = perspective.getTileY();
 
+			int centerX = targetTiles.length / 2;
+
 			for (int x = 0; x < targetTiles.length; x++) {
+				int centerY = targetTiles[x].length / 2;
 				for (int y = 0; y < targetTiles[x].length; y++) {
 					LevelTile targetTile = targetTiles[x][y];
 					if (targetTile == null) continue;
@@ -78,7 +81,7 @@ public class ConstructorTileDrawable<T> extends SortedDrawable{
 					
 					TileHighlightType highlightType = TileHighlightType.ALREADY_PAINTED_TILE;
 					
-					if (x == 0 && y == 0) {
+					if (x == centerX && y == centerY) {
 						highlightType = TileHighlightType.SAMPLER_TILE;
 					}
 					

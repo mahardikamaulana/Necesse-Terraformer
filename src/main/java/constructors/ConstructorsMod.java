@@ -1,7 +1,5 @@
 package constructors;
 
-import java.util.Collection;
-
 import constructors.container.TerraformerContainer;
 import constructors.container.BuilderContainer;
 import constructors.drawables.ConstructorTileDrawable;

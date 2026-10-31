@@ -31,10 +31,14 @@ public class PacketConstructorSize extends Packet {
 	@Override
 	public void processServer(NetworkPacket packet, Server server, ServerClient client) {
 		if (client != null && client.playerMob != null) {
-			InventoryItem item = client.playerMob.getInv().main.getItem(this.slotIndex);
-			if (item != null && item.item instanceof ConstructorItem) {
-				ConstructorItem constructorItem = (ConstructorItem) item.item;
-				constructorItem.setShapeSize(item, this.newSize);
+			int invSize = client.playerMob.getInv().main.getSize();
+			if (this.slotIndex >= 0 && this.slotIndex < invSize) {
+				InventoryItem item = client.playerMob.getInv().main.getItem(this.slotIndex);
+				if (item != null && item.item instanceof ConstructorItem) {
+					ConstructorItem constructorItem = (ConstructorItem) item.item;
+					constructorItem.setShapeSize(item, this.newSize);
+					client.playerMob.getInv().main.markDirty(this.slotIndex);
+				}
 			}
 		}
 	}

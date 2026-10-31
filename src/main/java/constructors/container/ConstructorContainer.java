@@ -23,10 +23,10 @@ public abstract class ConstructorContainer extends ItemInventoryContainer {
 		super(client, uniqueSeed, content);
 		this.clearMaterialSlot = (EmptyCustomAction) this.registerAction(new EmptyCustomAction() {
 			@Override
-			protected void run() {				
-				ContainerSlot ingredientSlot = ConstructorContainer.this.getSlot(1);
+			protected void run() {
+				ContainerSlot ingredientSlot = ConstructorContainer.this.getSlot(ConstructorContainer.this.INVENTORY_START);
 				InventoryItem item = ingredientSlot.getItem();
-				
+
 				if (item != null) {
 					PlayerMob player = this.getContainer().client.playerMob;
 					player.getInv().addItemsDropRemaining(item, "addback", player, false, true);
@@ -43,6 +43,9 @@ public abstract class ConstructorContainer extends ItemInventoryContainer {
 					try {
 						Shape shape = Shape.valueOf(shapeName);
 						((ConstructorItem) item.item).setShape(item, shape);
+						if (client.isServer()) {
+							ConstructorContainer.this.inventoryItemSlot.markDirty(client.playerMob.getInv());
+						}
 					} catch (Exception ignored) {}
 				}
 			}
@@ -54,6 +57,9 @@ public abstract class ConstructorContainer extends ItemInventoryContainer {
 				InventoryItem item = getInventoryItem();
 				if (item != null && item.item instanceof ConstructorItem) {
 					((ConstructorItem) item.item).setShapeSize(item, size);
+					if (client.isServer()) {
+						ConstructorContainer.this.inventoryItemSlot.markDirty(client.playerMob.getInv());
+					}
 				}
 			}
 		});

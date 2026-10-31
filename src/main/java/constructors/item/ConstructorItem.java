@@ -26,6 +26,7 @@ import necesse.gfx.gameTexture.GameTexture;
 import necesse.gfx.gameTooltips.ListGameTooltips;
 import necesse.inventory.Inventory;
 import necesse.inventory.InventoryItem;
+import necesse.inventory.item.Item;
 import necesse.inventory.item.ItemInteractAction;
 import necesse.inventory.item.ItemStatTip;
 import necesse.inventory.item.ItemStatTipList;
@@ -48,13 +49,6 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 		CIRCLE,
 		RING,
 		LINE_BOX
-	}
-	
-	public static enum LineDirection {
-		HORIZONTAL, 
-		VERTICAL,
-		DIAGONAL_TL_BR,
-		DIAGONAL_TR_BL
 	}
 	
 	public static final int MAX_UPGRADE_TIER = 5;
@@ -300,7 +294,112 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	
 	protected abstract Ingredient[] getSpecialUpgradeCost(int nextTier);
 
-	public abstract void initializeShapes();
+	public void initializeShapes() {
+		if (shapes_initialized) return;
+		shapes_initialized = true;
+
+		shapes.put(Shape.SQUARE, new ShapeSelectionSquare(this));
+		shapes.put(Shape.LINE_BOX, new ShapeSelectionLineBox(this));
+		shapes.put(Shape.CHECKERBOARD, new ShapeSelectionCheckerboard(this));
+		shapes.put(Shape.LINE, new ShapeSelectionLine(this));
+		shapes.put(Shape.CIRCLE, new ShapeSelectionCircle(this));
+		shapes.put(Shape.RING, new ShapeSelectionRing(this));
+	}
+
+	@Override
+	public int getInternalInventorySize() {
+		return 1;
+	}
+
+	@Override
+	public boolean isValidPouchItem(InventoryItem item) {
+		return item != null && isValidRequestItem(item.item);
+	}
+
+	@Override
+	public boolean isValidRequestType(Item.Type type) {
+		return false;
+	}
+
+	public InventoryItem getBucketInvItem(InventoryItem me) {
+		Inventory inv = this.getInternalInventory(me);
+		if (inv.getItemSlot(0) != null && !inv.isSlotClear(0)) {
+			return inv.getItem(0);
+		}
+		return null;
+	}
+
+	public boolean hasBucketItem(InventoryItem me) {
+		Inventory inv = this.getInternalInventory(me);
+		return inv.getItemSlot(0) != null && !inv.isSlotClear(0);
+	}
+
+	public int getBucketAmount(InventoryItem me) {
+		Inventory inv = this.getInternalInventory(me);
+		if (inv.getItemSlot(0) != null && !inv.isSlotClear(0)) {
+			return inv.getAmount(0);
+		}
+		return 0;
+	}
+
+	public void setBucketAmount(InventoryItem me, int newAmount) {
+		Inventory inv = this.getInternalInventory(me);
+		if (inv.getItemSlot(0) != null && !inv.isSlotClear(0)) {
+			if (newAmount <= 0) {
+				inv.setItem(0, null);
+			} else {
+				inv.setAmount(0, newAmount);
+			}
+			this.saveInternalInventory(me, inv);
+		}
+	}
+
+	public int addBucketAmount(InventoryItem me, int addAmount) {
+		Inventory inv = this.getInternalInventory(me);
+		if (inv.getItemSlot(0) == null || inv.isSlotClear(0)) return -1;
+		InventoryItem bucketItem = inv.getItem(0);
+		if (bucketItem == null) return -1;
+
+		int limit = inv.getItemStackLimit(0, bucketItem);
+		int currentAmount = inv.getAmount(0);
+
+		int newAmount = Math.min(currentAmount + addAmount, limit);
+		int overTheLimit = Math.max(0, (currentAmount + addAmount) - limit);
+
+		inv.setAmount(0, newAmount);
+		this.saveInternalInventory(me, inv);
+		return overTheLimit;
+	}
+
+	public void removeFromBucket(InventoryItem me, int amount) {
+		Inventory inv = this.getInternalInventory(me);
+		if (inv.getItemSlot(0) != null && !inv.isSlotClear(0)) {
+			int now = inv.getAmount(0);
+			if (now <= amount) {
+				inv.setItem(0, null);
+			} else {
+				inv.setAmount(0, now - amount);
+			}
+			this.saveInternalInventory(me, inv);
+		}
+	}
+
+	public int setBucketItem(InventoryItem me, InventoryItem newItem) {
+		Inventory inv = this.getInternalInventory(me);
+		if (newItem == null) {
+			inv.setItem(0, null);
+			this.saveInternalInventory(me, inv);
+			return 0;
+		}
+		int limit = inv.getItemStackLimit(0, newItem);
+		int requested = newItem.getAmount();
+		int clamped = Math.min(requested, limit);
+		int remainder = Math.max(0, requested - limit);
+		InventoryItem toStore = newItem.copy(clamped);
+		inv.setItem(0, toStore);
+		this.saveInternalInventory(me, inv);
+		return remainder;
+	}
 	
 	protected void clearOutOfRangeTiles(LevelTile[][] cloneTiles, PlayerMob perspective, int range) {
 		int rangeSq = range * range;
@@ -403,7 +502,8 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 		public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 		    if (currentSize <= 0 || player == null || p == null) return new LevelTile[0][0];
 		    
-		    Level l = player.getLevel();
+		    Level l = p.level != null ? p.level : player.getLevel();
+		    if (l == null) return new LevelTile[0][0];
 		    LevelTile[][] shape = new LevelTile[currentSize][currentSize];
 
 		    int startX = p.tileX - (currentSize / 2);
@@ -433,7 +533,8 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 	        if (currentSize <= 0 || player == null || p == null) return new LevelTile[0][0];
 	        
-	        Level l = player.getLevel();
+	        Level l = p.level != null ? p.level : player.getLevel();
+	        if (l == null) return new LevelTile[0][0];
 	        LevelTile[][] shape = new LevelTile[currentSize][currentSize];
 
 	        int startX = p.tileX - (currentSize / 2);
@@ -467,7 +568,8 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 	        if (currentSize <= 0 || player == null || p == null) return new LevelTile[0][0];
 	        
-	        Level l = player.getLevel();
+	        Level l = p.level != null ? p.level : player.getLevel();
+	        if (l == null) return new LevelTile[0][0];
 	        LevelTile[][] shape = new LevelTile[currentSize][currentSize];
 	        
 	        int startX = p.tileX - (currentSize / 2);
@@ -501,7 +603,8 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 	    	if (currentSize < 3 || player == null || p == null) return new LevelTile[0][0];	        
 	        
-		    Level l = player.getLevel();
+		    Level l = p.level != null ? p.level : player.getLevel();
+		    if (l == null) return new LevelTile[0][0];
 	        int radius = currentSize / 2;
 	        int diameter = radius * 2 + 1;
 	        int radiusSq = radius * radius;
@@ -542,7 +645,8 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    @Override
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 	    	if (currentSize < 3 || player == null || p == null) return new LevelTile[0][0];
-	        Level l = player.getLevel();
+	        Level l = p.level != null ? p.level : player.getLevel();
+	        if (l == null) return new LevelTile[0][0];
 
 	        int radius = currentSize / 2;
 	        int innerRadius = Math.max(1, radius - 1);
@@ -581,9 +685,11 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    @Override
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
 	    	if (currentSize <= 0 || player == null || p == null) return new LevelTile[0][0];	        
-	        Level l = player.getLevel();
+	        Level l = p.level != null ? p.level : player.getLevel();
+	        if (l == null) return new LevelTile[0][0];
 	        
-	        boolean vertical = (player.getDir() == 0 || player.getDir() == 2);
+	        int dir = player.isAttacking ? player.beforeAttackDir : player.getDir();
+	        boolean vertical = (dir == 0 || dir == 2);
 	        LevelTile[][] shape = vertical ? new LevelTile[currentSize][1] : new LevelTile[1][currentSize];
 
 	        int startX = p.tileX;
