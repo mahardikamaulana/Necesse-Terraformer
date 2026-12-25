@@ -34,7 +34,7 @@ You can also adjust the shape size with in-game hotkeys:
 * **Left-Click**: Place stored tiles/objects in the selected shape.
 * **Right-Click**: Scoop/remove matching tiles, liquids, or objects.
 * **Right-Click (in inventory)**: Open settings menu.
-* When scooping, only the tile/object type currently stored in the tool will be collected. If the tool is empty, the first tile targeted (marked in orange) is selected.
+* When scooping, only the tile/object type currently stored in the tool will be collected. If the tool is empty, the tile or object closest to the center (marked in yellow) is selected.
 * Any collected items that exceed the tool's capacity go to your inventory.
 * Line direction is based on the character's facing direction.
 * Both items can be upgraded at the Upgrade Station for increased range and shape size.

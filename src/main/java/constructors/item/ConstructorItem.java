@@ -1,16 +1,24 @@
 package constructors.item;
 
 import java.awt.Color;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.geom.Point2D;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedList;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import constructors.ConstructorsMod;
 import necesse.engine.GameState;
+import necesse.engine.input.Input;
+import necesse.engine.input.controller.ControllerInput;
 import necesse.engine.localization.Localization;
 import necesse.engine.network.gameNetworkData.GNDItemMap;
 import necesse.engine.util.GameBlackboard;
+import necesse.engine.util.GameMath;
 import necesse.engine.world.GameClock;
 import necesse.engine.world.WorldSettings;
 import necesse.entity.Entity;
@@ -21,12 +29,14 @@ import necesse.entity.mobs.itemAttacker.ItemAttackSlot;
 import necesse.entity.mobs.itemAttacker.ItemAttackerMob;
 import necesse.gfx.GameColor;
 import necesse.gfx.camera.GameCamera;
+import necesse.gfx.drawOptions.DrawOptions;
 import necesse.gfx.gameTexture.GameSprite;
 import necesse.gfx.gameTexture.GameTexture;
 import necesse.gfx.gameTooltips.ListGameTooltips;
 import necesse.inventory.Inventory;
 import necesse.inventory.InventoryItem;
 import necesse.inventory.item.Item;
+import necesse.inventory.item.ItemControllerInteract;
 import necesse.inventory.item.ItemInteractAction;
 import necesse.inventory.item.ItemStatTip;
 import necesse.inventory.item.ItemStatTipList;
@@ -401,22 +411,44 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 		return remainder;
 	}
 	
-	protected void clearOutOfRangeTiles(LevelTile[][] cloneTiles, PlayerMob perspective, int range) {
-		int rangeSq = range * range;
-		int playerTileX = perspective.getTileX();
-		int playerTileY = perspective.getTileY();
+	/** Whether the player may not change a tile: out of range, or protected (boss arenas, some dungeon rooms). */
+	protected boolean isBlocked(LevelTile tile, PlayerMob player, int range) {
+		int dx = tile.tileX - player.getTileX();
+		int dy = tile.tileY - player.getTileY();
+		return (dx * dx + dy * dy) > range * range || tile.level.isProtected(tile.tileX, tile.tileY);
+	}
 
+	protected void clearBlockedTiles(LevelTile[][] cloneTiles, PlayerMob perspective, int range) {
 		for (int i = 0; i < cloneTiles.length; i++) {
 			for (int j = 0; j < cloneTiles[i].length; j++) {
 				LevelTile targetTile = cloneTiles[i][j];
-				if (targetTile == null) continue;
-				int dx = targetTile.tileX - playerTileX;
-				int dy = targetTile.tileY - playerTileY;
-				if ((dx * dx + dy * dy) > rangeSq) {
+				if (targetTile != null && isBlocked(targetTile, perspective, range)) {
 					cloneTiles[i][j] = null;
 				}
 			}
 		}
+	}
+
+	/**
+	 * Finds the tile an empty tool takes its type from: the one closest to the center that has something to scoop.
+	 * Returns null if there is none.
+	 */
+	protected static LevelTile findSampleTile(LevelTile[][] tiles, TilePosition center, Predicate<LevelTile> canScoop) {
+		LevelTile closest = null;
+		int closestDistSq = Integer.MAX_VALUE;
+		for (LevelTile[] row : tiles) {
+			for (LevelTile tile : row) {
+				if (tile == null) continue;
+				int dx = tile.tileX - center.tileX;
+				int dy = tile.tileY - center.tileY;
+				int distSq = dx * dx + dy * dy;
+				if (distSq < closestDistSq && canScoop.test(tile)) {
+					closest = tile;
+					closestDistSq = distSq;
+				}
+			}
+		}
+		return closest;
 	}
 	
 	@Override
@@ -432,9 +464,53 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 		return true;
 	}
 	
+	/** Draws the shape guide centered on the given tile. */
+	protected abstract void drawGuide(InventoryItem me, GameCamera camera, PlayerMob perspective, TilePosition pos);
+
 	@Override
-	public abstract void onMouseHoverTile(InventoryItem me, GameCamera camera, PlayerMob perspective, int mouseX, int mouseY,
-			TilePosition pos, boolean isDebug);
+	public void onMouseHoverTile(InventoryItem me, GameCamera camera, PlayerMob perspective, int mouseX, int mouseY,
+			TilePosition pos, boolean isDebug) {
+		// The game also reports the hidden mouse position while aiming with a controller
+		if (Input.lastInputIsController && !ControllerInput.isCursorVisible()) return;
+		this.drawGuide(me, camera, perspective, pos);
+	}
+
+	/** Where a controller places tiles. The guide and scooping use the same position. */
+	private Point getControllerAimPos(Level level, PlayerMob player, InventoryItem item) {
+		Point2D.Float aimDir = player.getControllerAimDir();
+		return this.getControllerAttackLevelPos(level, aimDir.x, aimDir.y, player, item);
+	}
+
+	@Override
+	public void drawControllerAimPos(GameCamera camera, Level level, PlayerMob player, InventoryItem item) {
+		Point pos = this.getControllerAimPos(level, player, item);
+		this.drawGuide(item, camera, player,
+				new TilePosition(level, GameMath.getTileCoordinate(pos.x), GameMath.getTileCoordinate(pos.y)));
+	}
+
+	/** Whether to scoop at this position instead of opening or using the object there. */
+	protected boolean scoopsInsteadOfInteract(Level level, int x, int y, PlayerMob player, InventoryItem item) {
+		return false;
+	}
+
+	@Override
+	public ItemControllerInteract getControllerInteract(Level level, PlayerMob player, InventoryItem item,
+			boolean beforeObjectInteract, int interactDir, LinkedList<Rectangle> mobInteractBoxes,
+			LinkedList<Rectangle> tileInteractBoxes) {
+		Point pos = this.getControllerAimPos(level, player, item);
+		if (beforeObjectInteract && !this.scoopsInsteadOfInteract(level, pos.x, pos.y, player, item)) return null;
+		return new ItemControllerInteract(pos.x, pos.y) {
+			@Override
+			public DrawOptions getDrawOptions(GameCamera camera) {
+				return null;
+			}
+
+			@Override
+			public void onCurrentlyFocused(GameCamera camera) {
+				// The guide is drawn by drawControllerAimPos
+			}
+		};
+	}
 	
 	@Override
 	public void tick(Inventory arg0, int arg1, InventoryItem me, GameClock arg3, GameState arg4, Entity arg5,
@@ -594,6 +670,36 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    }
 	}
 
+	/**
+	 * Tiles of a round shape exactly size tiles wide, placed like the square shape. Distances from the center are doubled,
+	 * because the center of an even size lies between two tiles.
+	 */
+	private static LevelTile[][] getRoundTiles(PlayerMob player, TilePosition p, int size, int doubledInnerRadius) {
+	    if (size <= 0 || player == null || p == null) return new LevelTile[0][0];
+
+	    Level l = p.level != null ? p.level : player.getLevel();
+	    if (l == null) return new LevelTile[0][0];
+
+	    // The extra 1 only matters for even sizes, which would otherwise come out a tile too narrow
+	    int outerSq = (size - 1) * (size - 1) + 1;
+	    int innerSq = doubledInnerRadius * doubledInnerRadius;
+	    int startX = p.tileX - (size / 2);
+	    int startY = p.tileY - (size / 2);
+
+	    LevelTile[][] shape = new LevelTile[size][size];
+	    for (int x = 0; x < size; x++) {
+	        for (int y = 0; y < size; y++) {
+	            int dx = 2 * x - (size - 1);
+	            int dy = 2 * y - (size - 1);
+	            int distSq = dx * dx + dy * dy;
+	            if (distSq <= outerSq && distSq >= innerSq) {
+	                shape[x][y] = l.getLevelTile(startX + x, startY + y);
+	            }
+	        }
+	    }
+	    return shape;
+	}
+
 	public static class ShapeSelectionCircle extends ShapeSelection {
 	    public ShapeSelectionCircle(ConstructorItem item) {
 	        super(item, Shape.CIRCLE, "circle");	  
@@ -601,34 +707,7 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    
 	    @Override
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
-	    	if (currentSize < 3 || player == null || p == null) return new LevelTile[0][0];	        
-	        
-		    Level l = p.level != null ? p.level : player.getLevel();
-		    if (l == null) return new LevelTile[0][0];
-	        int radius = currentSize / 2;
-	        int diameter = radius * 2 + 1;
-	        int radiusSq = radius * radius;
-
-	        LevelTile[][] shape = new LevelTile[diameter][diameter];
-
-	        int centerX = p.tileX;
-	        int centerY = p.tileY;
-
-	        for (int x = -radius; x <= radius; x++) {
-	            for (int y = -radius; y <= radius; y++) {
-	                int distSq = x * x + y * y;
-	                if (distSq <= radiusSq) {
-	                    int _x = x + radius;
-	                    int _y = y + radius;
-
-	                    if (_x >= 0 && _x < diameter && _y >= 0 && _y < diameter) {
-	                        shape[_x][_y] = l.getLevelTile(centerX + x, centerY + y);
-	                    }
-	                }
-	            }
-	        }
-
-	        return shape;
+	        return getRoundTiles(player, p, currentSize, 0);
 	    }
 	}
 	
@@ -638,42 +717,9 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	    }
 	    
 	    @Override
-	    public int minSize() {
-	    	return this.item != null ? Math.max(3, this.item.minShapeSize) : 3;
-	    }
-
-	    @Override
 	    public LevelTile[][] getTilesAround(PlayerMob player, TilePosition p, int currentSize) {
-	    	if (currentSize < 3 || player == null || p == null) return new LevelTile[0][0];
-	        Level l = p.level != null ? p.level : player.getLevel();
-	        if (l == null) return new LevelTile[0][0];
-
-	        int radius = currentSize / 2;
-	        int innerRadius = Math.max(1, radius - 1);
-	        int diameter = radius * 2 + 1;
-	        int radiusSq = radius * radius;
-	        int innerRadiusSq = innerRadius * innerRadius;
-
-	        LevelTile[][] shape = new LevelTile[diameter][diameter];
-
-	        int centerX = p.tileX;
-	        int centerY = p.tileY;
-
-	        for (int x = -radius; x <= radius; x++) {
-	            for (int y = -radius; y <= radius; y++) {
-	                int distSq = x * x + y * y;
-	                if (distSq <= radiusSq && distSq >= innerRadiusSq) {
-	                    int _x = x + radius;
-	                    int _y = y + radius;
-
-	                    if (_x >= 0 && _x < diameter && _y >= 0 && _y < diameter) {
-	                        shape[_x][_y] = l.getLevelTile(centerX + x, centerY + y);
-	                    }
-	                }
-	            }
-	        }
-
-	        return shape;
+	        // Sizes 1 and 2 have no room for a hole
+	        return getRoundTiles(player, p, currentSize, currentSize < 3 ? 0 : Math.max(2, currentSize - 3));
 	    }
 	}
 	

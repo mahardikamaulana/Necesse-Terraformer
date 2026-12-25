@@ -1,7 +1,12 @@
 package constructors.item;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import constructors.ConstructorsMod;
 import constructors.drawables.ConstructorTileDrawable;
@@ -11,8 +16,10 @@ import necesse.engine.network.packet.PacketOpenContainer;
 import necesse.engine.network.server.ServerClient;
 import necesse.engine.registries.ContainerRegistry;
 import necesse.engine.registries.ItemRegistry;
+import necesse.engine.registries.ObjectLayerRegistry;
 import necesse.engine.registries.TileRegistry;
 import necesse.engine.util.GameBlackboard;
+import necesse.engine.util.GameMath;
 import necesse.entity.mobs.PlayerMob;
 import necesse.entity.mobs.itemAttacker.ItemAttackSlot;
 import necesse.entity.mobs.itemAttacker.ItemAttackerMob;
@@ -24,6 +31,7 @@ import necesse.inventory.container.item.ItemInventoryContainer;
 import necesse.inventory.item.Item;
 import necesse.inventory.item.placeableItem.tileItem.TileItem;
 import necesse.inventory.recipe.Ingredient;
+import necesse.level.gameObject.GameObject;
 import necesse.level.gameTile.GameTile;
 import necesse.level.maps.Level;
 import necesse.level.maps.LevelTile;
@@ -62,6 +70,43 @@ public class TerraformerItem extends ConstructorItem {
 		return null;
 	}
 
+	private boolean canScoop(LevelTile tile) {
+		return tile.tile.getID() != TileRegistry.dirtID && getSafeTileItem(tile.tile) != null;
+	}
+
+	/**
+	 * Like the game does after changing a tile, removes what can no longer stay on or next to the changed tiles, for
+	 * example walls that are now standing in water.
+	 */
+	private void checkChangedTiles(Level level, List<LevelTile> changedTiles) {
+		Set<TileKey> neighbors = new HashSet<>();
+		Set<TileKey> affected = new HashSet<>();
+		for (LevelTile tile : changedTiles) {
+			for (int dx = -1; dx <= 1; dx++) {
+				for (int dy = -1; dy <= 1; dy++) {
+					TileKey key = new TileKey(tile.tileX + dx, tile.tileY + dy);
+					if (level.isProtected(key.x(), key.y())) continue;
+					affected.add(key);
+					if (dx != 0 || dy != 0) neighbors.add(key);
+				}
+			}
+		}
+		for (TileKey key : neighbors) {
+			level.getTile(key.x(), key.y()).checkIsValid(level, key.x(), key.y());
+		}
+		for (TileKey key : affected) {
+			for (int layerID = 0; layerID < ObjectLayerRegistry.getTotalLayers(); layerID++) {
+				GameObject object = level.getObject(layerID, key.x(), key.y());
+				if (object.getID() != 0) {
+					object.checkIsValid(level, layerID, key.x(), key.y());
+				}
+			}
+		}
+	}
+
+	private record TileKey(int x, int y) {
+	}
+
 	@Override
 	public InventoryItem onAttack(Level level, int x, int y, ItemAttackerMob attackerMob, int attackHeight,
 			InventoryItem me, ItemAttackSlot slot, int animAttack, int seed, GNDItemMap mapContent) {
@@ -77,12 +122,11 @@ public class TerraformerItem extends ConstructorItem {
 		if (tileInBucket == null || numTilesInBucket <= 0) return me;
 
 		Map<TileItem, Integer> replacedCounts = new LinkedHashMap<>();
-		LevelTile[][] targetTiles = this.getTargetTiles(me, p, new TilePosition(level, x / 32, y / 32));
+		LevelTile[][] targetTiles = this.getTargetTiles(me, p, new TilePosition(level, GameMath.getTileCoordinate(x), GameMath.getTileCoordinate(y)));
 		if (targetTiles != null && targetTiles.length > 0) {
-			this.clearOutOfRangeTiles(targetTiles, p, this.getMaxPlacementRange(me));
+			this.clearBlockedTiles(targetTiles, p, this.getMaxPlacementRange(me));
 			int tilesExpended = 0;
-			boolean modifiedLiquidOrShore = false;
-			boolean bucketTileIsLiquid = TileRegistry.getTile(tileInBucket.tileID).isLiquid;
+			List<LevelTile> changedTiles = new ArrayList<>();
 
 			for (int i = 0; i < targetTiles.length; i++) {
 				for (int j = 0; j < targetTiles[i].length; j++) {
@@ -99,10 +143,7 @@ public class TerraformerItem extends ConstructorItem {
 								replacedCounts.merge(highlightedTileItem, 1, Integer::sum);
 							}
 							tilesExpended += 1;
-
-							if (targetTile.tile.isLiquid || bucketTileIsLiquid || level.isShore(targetTile.tileX, targetTile.tileY)) {
-								modifiedLiquidOrShore = true;
-							}
+							changedTiles.add(targetTile);
 							level.sendTileChangePacket(level.getServer(), targetTile.tileX, targetTile.tileY, tileInBucket.tileID);
 							level.tileLayer.setIsPlayerPlaced(targetTile.tileX, targetTile.tileY, true);
 						}
@@ -117,9 +158,7 @@ public class TerraformerItem extends ConstructorItem {
 						slot.markDirty();
 					}
 				}
-				if (modifiedLiquidOrShore && level.liquidManager != null) {
-					level.liquidManager.calculateShores();
-				}
+				checkChangedTiles(level, changedTiles);
 				for (Map.Entry<TileItem, Integer> entry : replacedCounts.entrySet()) {
 					InventoryItem stack = new InventoryItem(entry.getKey(), entry.getValue());
 					p.getInv().addItemsDropRemaining(stack, "give", p, false, true);
@@ -136,36 +175,29 @@ public class TerraformerItem extends ConstructorItem {
 		if (level == null || level.isProtected || !(attackerMob instanceof PlayerMob)) return me;
 		PlayerMob p = (PlayerMob) attackerMob;
 
-		LevelTile[][] targetTiles = this.getTargetTiles(me, p, new TilePosition(level, x / 32, y / 32));
+		TilePosition center = new TilePosition(level, GameMath.getTileCoordinate(x), GameMath.getTileCoordinate(y));
+		LevelTile[][] targetTiles = this.getTargetTiles(me, p, center);
 		if (targetTiles != null && targetTiles.length > 0) {
-			this.clearOutOfRangeTiles(targetTiles, p, this.getMaxPlacementRange(me));
+			this.clearBlockedTiles(targetTiles, p, this.getMaxPlacementRange(me));
 			TileItem targetTileType = getCurrentTile(me);
 			boolean startedEmpty = (targetTileType == null);
+			if (startedEmpty) {
+				LevelTile sampleTile = findSampleTile(targetTiles, center, this::canScoop);
+				if (sampleTile == null) return me;
+				targetTileType = getSafeTileItem(sampleTile.tile);
+			}
 			int addTiles = 0;
-			boolean modifiedLiquidOrShore = false;
+			List<LevelTile> changedTiles = new ArrayList<>();
 
 			for (int i = 0; i < targetTiles.length; i++) {
 				for (int j = 0; j < targetTiles[i].length; j++) {
 					LevelTile targetTile = targetTiles[i][j];
-					if (targetTile == null || targetTile.tile == null) {
+					if (targetTile == null || !canScoop(targetTile)) {
 						continue;
-					}
-					if (targetTile.tile.getID() == TileRegistry.dirtID) {
-						continue;
-					}
-					TileItem tileOnTile = getSafeTileItem(targetTile.tile);
-					if (tileOnTile == null) {
-						continue;
-					}
-
-					if (targetTileType == null) {
-						targetTileType = tileOnTile;
 					}
 					if (targetTile.tile.getID() == targetTileType.tileID) {
 						if (level.isServer()) {
-							if (targetTile.tile.isLiquid || level.isShore(targetTile.tileX, targetTile.tileY)) {
-								modifiedLiquidOrShore = true;
-							}
+							changedTiles.add(targetTile);
 							addTiles += 1;
 							level.sendTileChangePacket(level.getServer(), targetTile.tileX, targetTile.tileY, targetTile.tile.getDestroyedTile());
 							level.tileLayer.setIsPlayerPlaced(targetTile.tileX, targetTile.tileY, true);
@@ -174,7 +206,7 @@ public class TerraformerItem extends ConstructorItem {
 				}
 			}
 			if (level.isServer()) {
-				if (addTiles > 0 && targetTileType != null) {
+				if (addTiles > 0) {
 					int remainder = startedEmpty
 							? setBucketItem(me, new InventoryItem(targetTileType, addTiles))
 							: addBucketAmount(me, addTiles);
@@ -186,35 +218,32 @@ public class TerraformerItem extends ConstructorItem {
 						slot.markDirty();
 					}
 				}
-				if (modifiedLiquidOrShore && level.liquidManager != null) {
-					level.liquidManager.calculateShores();
-				}
+				checkChangedTiles(level, changedTiles);
 			}
 		}
 		return me;
 	}
 
 	@Override
-	public void onMouseHoverTile(InventoryItem me, GameCamera camera, PlayerMob perspective, int mouseX, int mouseY,
-			TilePosition pos, boolean isDebug) {
+	protected void drawGuide(InventoryItem me, GameCamera camera, PlayerMob perspective, TilePosition pos) {
 
 		if (perspective != null && perspective.getLevel() != null && pos != null) {
 			LevelTile[][] targetTiles = this.getTargetTiles(me, perspective, pos);
 			TileItem tileInBucket = getCurrentTile(me);
-			int tileID = tileInBucket != null ? tileInBucket.tileID : -1;
+			int range = this.getMaxPlacementRange(me);
+			Predicate<LevelTile> isBlocked = (tile) -> isBlocked(tile, perspective, range);
+			LevelTile sampleTile = tileInBucket == null
+					? findSampleTile(targetTiles, pos, (tile) -> !isBlocked.test(tile) && canScoop(tile))
+					: null;
 
-			ConstructorTileDrawable<GameTile> highlightDraw = new ConstructorTileDrawable<GameTile>(
-					perspective.getLevel(),
-					perspective,
+			new ConstructorTileDrawable(
 					camera,
 					targetTiles,
-					tileID,
-					this.getMaxPlacementRange(me),
-					(lvTile) -> lvTile.tile,
-					(lvTile, tgTileID) -> lvTile.getID() == tgTileID
-			);
-
-			highlightDraw.draw(perspective.getLevel().tickManager());
+					sampleTile != null ? sampleTile.tileX : pos.tileX,
+					sampleTile != null ? sampleTile.tileY : pos.tileY,
+					isBlocked,
+					(tile) -> tileInBucket != null && tile.tile.getID() != tileInBucket.tileID
+			).draw(perspective.getLevel().tickManager());
 		}
 	}
 

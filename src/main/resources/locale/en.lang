@@ -3,8 +3,8 @@ terraformertip1=Right-click on item to open settings.
 terraformertip2=Left-click in world to place tiles from inventory.
 terraformertip3=Right-click in world to remove tiles.
 terraformertip4=Only removes tiles of the same stored type.
-terraformertip5=If there is no tile stored, the first tile removed is used.
-terraformertip6=Orange square indicates the first tile.
+terraformertip5=If there is no tile stored, the one closest to the center is used.
+terraformertip6=Yellow square indicates that tile.
 terraformertip7=It's worlds apart.
 terraformercontrolsizeup=Terraformer/Builder Size +
 terraformercontrolsizedown=Terraformer/Builder Size -
@@ -34,8 +34,8 @@ buildertip1=Right-click on item to open settings.
 buildertip2=Left-click in world to place objects from inventory.
 buildertip3=Right-click in world to remove objects.
 buildertip4=Only removes objects of the same stored type.
-buildertip5=If there is no object stored, the first object removed is used.
-buildertip6=Orange square indicates the first object.
+buildertip5=If there is no object stored, the one closest to the center is used.
+buildertip6=Yellow square indicates that object.
 buildertip7=Purely object-ive.
 
 [item]

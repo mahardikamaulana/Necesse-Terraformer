@@ -9,12 +9,10 @@ import constructors.item.BuilderItem;
 import constructors.item.TerraformerItem;
 import necesse.engine.input.Control;
 import necesse.engine.input.InputID;
-import necesse.engine.modLoader.LoadedMod;
 import necesse.engine.modLoader.annotations.ModEntry;
 import necesse.engine.registries.ContainerRegistry;
 import necesse.engine.registries.ItemRegistry;
 import necesse.gfx.gameTexture.GameTexture;
-import necesse.gfx.res.ResourceEncoder;
 
 @ModEntry
 public class ConstructorsMod {
@@ -53,7 +51,6 @@ public class ConstructorsMod {
 
     public void initResources() {
     	ConstructorTileDrawable.highlightTexture = GameTexture.fromFile("tiles/tile_highlight");
-    	ResourceEncoder.addModResources(LoadedMod.getRunningMod());
     }
 
     public void postInit() {

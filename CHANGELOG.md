@@ -5,6 +5,23 @@ All notable changes to the **Terraformer Fix** mod will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-25
+
+### Changed
+- **Necesse 1.4.1**: The mod now targets Necesse **1.4.1**.
+- **Clearer Guide**: Green squares now show where something will be placed for both tools. The Terraformer used to mark the tiles it would skip. The guide also stays bright at night and in caves.
+- **Chests and Doors**: Right-clicking a chest or door of the type stored in the Builder now scoops it instead of opening it. All others still open.
+
+### Fixed
+- **Placement Matches the Guide**: The Terraformer and Builder now place and scoop exactly on the highlighted squares everywhere in the world. In the northern half of the map (negative Y) they were hitting one tile too low, and in the western half (negative X) one tile too far right.
+- **Chest Contents Are Kept**: Scooping or replacing a chest, station or other object that stores items now drops its contents on the ground instead of deleting them.
+- **Furniture Is No Longer Destroyed by Decorations**: The Builder now places carpets under furniture, and torches and decorations on top of tables, instead of replacing the furniture. It can scoop them back up from there too.
+- **Protected Areas**: Both tools now respect protection on single tiles, such as boss arenas and some dungeon rooms, and show those tiles in red.
+- **Controller Aiming**: With a controller, the guide, placing and scooping now all use the same spot.
+- **Empty Tools Pick the Right Material**: An empty tool now takes the tile or object closest to the center, marked in yellow, instead of the top-left one.
+- **Circle and Ring Sizes**: Sizes 1 and 2 now work, and even sizes are no longer one tile too wide.
+- **Water and Lava Under Objects**: Objects that can't stand in or next to a liquid now drop as items when the Terraformer places it under them.
+
 ## [1.1.0] - 2026-10-31
 
 ### Added

@@ -1,131 +1,68 @@
 package constructors.drawables;
 
 import java.awt.Color;
-import java.util.function.BiFunction;
-import java.util.function.Function;
+import java.util.function.Predicate;
+
 import necesse.engine.gameLoop.tickManager.TickManager;
-import necesse.entity.mobs.PlayerMob;
 import necesse.gfx.camera.GameCamera;
-import necesse.gfx.drawOptions.texture.TextureDrawOptionsEnd;
+import necesse.gfx.drawOptions.texture.SharedTextureDrawOptions;
 import necesse.gfx.drawables.SortedDrawable;
 import necesse.gfx.gameTexture.GameTexture;
-import necesse.level.maps.Level;
 import necesse.level.maps.LevelTile;
-import necesse.level.maps.light.GameLight;
 
-public class ConstructorTileDrawable<T> extends SortedDrawable{
-	
-		public static enum TileHighlightType{
-			OUT_OF_RANGE,
-			SAMPLER_TILE,
-			PAINTABLE_TILE,
-			ALREADY_PAINTED_TILE
-		}
-	
-		public static GameTexture highlightTexture;
-		private Level _level;
-		private GameCamera _camera;
-		private LevelTile[][] targetTiles;
-		private PlayerMob perspective;
-		private int inBucketID = -1;
-		private int maxRange;
-		
-		public TileDrawableOptions perTileDrawStep;
-		
-		private BiFunction<T, Integer, Boolean> isTilePred;
-		private Function<LevelTile, T> targetTileComparisonObjectGetter;
-		
-		public ConstructorTileDrawable(Level _level,
-				PlayerMob perspective,
-				GameCamera _camera,
-				LevelTile[][] tiles,
-				int inBucketID,
-				int maxRange,
-				Function<LevelTile, T> targetTileComparisonObjectGetter,
-				BiFunction<T, Integer, Boolean> isCurrentTile) {
-			
-		
-			this._level = _level;
-			this._camera = _camera;
-			this.targetTiles = tiles;
-			this.perspective = perspective;
-			this.maxRange = maxRange;
-			this.inBucketID = inBucketID;
-			this.isTilePred = isCurrentTile;
-			this.targetTileComparisonObjectGetter = targetTileComparisonObjectGetter;
-		}
-		
-		
-		public ConstructorTileDrawable<T> highlightTexture(GameTexture texture) {
-			highlightTexture = texture;
-			return this;
-		}
-		
-		@Override
-		public void draw(TickManager arg0) {
-			if (highlightTexture == null || targetTiles == null || perspective == null) return;
-			
-			int maxRangeSq = maxRange * maxRange;
-			int playerTileX = perspective.getTileX();
-			int playerTileY = perspective.getTileY();
+/**
+ * Draws the guide squares: red where the tool can't be used, green where it will place something, yellow on the tile it
+ * takes its type from, and white elsewhere.
+ */
+public class ConstructorTileDrawable extends SortedDrawable {
 
-			int centerX = targetTiles.length / 2;
+	public static GameTexture highlightTexture;
 
-			for (int x = 0; x < targetTiles.length; x++) {
-				int centerY = targetTiles[x].length / 2;
-				for (int y = 0; y < targetTiles[x].length; y++) {
-					LevelTile targetTile = targetTiles[x][y];
-					if (targetTile == null) continue;
-					int tileX = targetTile.tileX;
-					int tileY = targetTile.tileY;	
-					
-					TileHighlightType highlightType = TileHighlightType.ALREADY_PAINTED_TILE;
-					
-					if (x == centerX && y == centerY) {
-						highlightType = TileHighlightType.SAMPLER_TILE;
-					}
-					
-					int dx = tileX - playerTileX;
-					int dy = tileY - playerTileY;
-					
-					if ((dx * dx + dy * dy) > maxRangeSq) {
-						highlightType = TileHighlightType.OUT_OF_RANGE;
-					} else {
-						if (this.inBucketID != -1) {							
-							if (this.isTilePred.apply(targetTileComparisonObjectGetter.apply(targetTile), this.inBucketID)) {
-								highlightType = TileHighlightType.PAINTABLE_TILE;
-							}
-						}
-					}				
-									
-					GameLight light = this._level.getLightLevel(tileX, tileY);
-					int drawX = this._camera.getTileDrawX(tileX);
-					int drawY = this._camera.getTileDrawY(tileY);
-					
-					Color mult = null;
-					if (highlightType == TileHighlightType.SAMPLER_TILE) mult = Color.YELLOW;
-					else if (highlightType == TileHighlightType.OUT_OF_RANGE) mult = Color.RED;
-					else if (highlightType == TileHighlightType.PAINTABLE_TILE) mult = Color.GREEN;
-					
-					TextureDrawOptionsEnd m = highlightTexture.initDraw().size(32, 32).light(light).alpha(0.8F);
-					if (mult != null) {
-						m.colorMult(mult);
-					}
-					m.draw(drawX, drawY);
-					
-					if (this.perTileDrawStep != null) {
-						this.perTileDrawStep.draw(_level, perspective, targetTile, highlightType);
-					}
-				}
+	private final GameCamera camera;
+	private final LevelTile[][] targetTiles;
+	private final int sampleTileX;
+	private final int sampleTileY;
+	private final Predicate<LevelTile> isBlocked;
+	private final Predicate<LevelTile> willPlace;
+
+	public ConstructorTileDrawable(GameCamera camera, LevelTile[][] targetTiles, int sampleTileX, int sampleTileY,
+			Predicate<LevelTile> isBlocked, Predicate<LevelTile> willPlace) {
+		this.camera = camera;
+		this.targetTiles = targetTiles;
+		this.sampleTileX = sampleTileX;
+		this.sampleTileY = sampleTileY;
+		this.isBlocked = isBlocked;
+		this.willPlace = willPlace;
+	}
+
+	@Override
+	public void draw(TickManager tickManager) {
+		if (highlightTexture == null) return;
+
+		// Not lit by the level, so the guide stays readable at night and in caves
+		SharedTextureDrawOptions squares = highlightTexture.initSharedDraw();
+		for (LevelTile[] row : this.targetTiles) {
+			for (LevelTile tile : row) {
+				if (tile == null) continue;
+				squares.addFull()
+						.size(32, 32)
+						.color(this.getColor(tile))
+						.alpha(0.8F)
+						.pos(this.camera.getTileDrawX(tile.tileX), this.camera.getTileDrawY(tile.tileY));
 			}
 		}
+		squares.draw();
+	}
 
-		@Override
-		public int getPriority() {
-			return Integer.MAX_VALUE;
-		}
-	
-		public interface TileDrawableOptions{
-			void draw(Level level, PlayerMob perspective, LevelTile tile, TileHighlightType highlightType);
-		}
+	private Color getColor(LevelTile tile) {
+		if (this.isBlocked.test(tile)) return Color.RED;
+		if (this.willPlace.test(tile)) return Color.GREEN;
+		if (tile.tileX == this.sampleTileX && tile.tileY == this.sampleTileY) return Color.YELLOW;
+		return Color.WHITE;
+	}
+
+	@Override
+	public int getPriority() {
+		return Integer.MAX_VALUE;
+	}
 }
