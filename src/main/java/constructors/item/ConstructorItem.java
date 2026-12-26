@@ -4,25 +4,18 @@ import java.awt.Color;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.geom.Point2D;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.Map;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import constructors.ConstructorsMod;
-import necesse.engine.GameState;
 import necesse.engine.input.Input;
 import necesse.engine.input.controller.ControllerInput;
 import necesse.engine.localization.Localization;
 import necesse.engine.network.gameNetworkData.GNDItemMap;
 import necesse.engine.util.GameBlackboard;
 import necesse.engine.util.GameMath;
-import necesse.engine.world.GameClock;
-import necesse.engine.world.WorldSettings;
-import necesse.entity.Entity;
-import necesse.entity.TileEntity;
 import necesse.entity.mobs.Mob;
 import necesse.entity.mobs.PlayerMob;
 import necesse.entity.mobs.itemAttacker.ItemAttackSlot;
@@ -63,7 +56,7 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 	
 	public static final int MAX_UPGRADE_TIER = 5;
 	
-	public final Map<Shape, ShapeSelection> shapes = new HashMap<Shape, ShapeSelection>();
+	public final Map<Shape, ShapeSelection> shapes = new EnumMap<>(Shape.class);
 	protected boolean shapes_initialized = false;
 	
 	public IntUpgradeValue maxPlacementRange;
@@ -510,37 +503,6 @@ public abstract class ConstructorItem extends PouchItem implements UpgradableIte
 				// The guide is drawn by drawControllerAimPos
 			}
 		};
-	}
-	
-	@Override
-	public void tick(Inventory arg0, int arg1, InventoryItem me, GameClock arg3, GameState arg4, Entity arg5,
-	                 TileEntity arg6, WorldSettings arg7, Consumer<InventoryItem> arg8) {
-	    super.tick(arg0, arg1, me, arg3, arg4, arg5, arg6, arg7, arg8);
-	    
-	    if (!(arg5 instanceof PlayerMob)) return;
-	   
-	    PlayerMob p = (PlayerMob) arg5;
-	    // Only the local client controlling this player, and ONLY the actively selected item slot should process hotkeys
-	    if (p.isClient() && p.isClientClient() && p.getSelectedItem() == me) {
-	        necesse.engine.network.client.Client client = p.getClientClient() != null ? p.getClientClient().getClient() : (p.getLevel() != null ? p.getLevel().getClient() : null);
-	        if (client != null && !client.hasFocusForm()) {
-	            boolean sizeUp = ConstructorsMod.SIZE_UP != null && ConstructorsMod.SIZE_UP.isPressed();
-	            boolean sizeDown = ConstructorsMod.SIZE_DOWN != null && ConstructorsMod.SIZE_DOWN.isPressed();
-	            
-	            if (sizeUp || sizeDown) {
-	                int delta = sizeUp ? 1 : -1;
-	                modShapeSize(delta, me);
-	                int actualSize = getShapeSize(me);
-	                int slot = p.getSelectedSlot();
-	                client.network.sendPacket(new constructors.packet.PacketConstructorSize(slot, actualSize));
-	                
-	                if (p.getLevel() != null && p.getLevel().hudManager != null) {
-	                    String sizeText = Localization.translate("terraformer", "shapeadjustment") + " " + actualSize;
-	                    p.getLevel().hudManager.addElement(new necesse.level.maps.hudManager.floatText.FloatTextFade((int) p.x, (int) p.y - 30, sizeText, new necesse.gfx.gameFont.FontOptions(16).color(Color.WHITE)));
-	                }
-	            }
-	        }
-	    }
 	}
 	
 	public static abstract class ShapeSelection {			

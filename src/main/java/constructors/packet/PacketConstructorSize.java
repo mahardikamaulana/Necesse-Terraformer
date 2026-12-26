@@ -37,7 +37,10 @@ public class PacketConstructorSize extends Packet {
 				if (item != null && item.item instanceof ConstructorItem) {
 					ConstructorItem constructorItem = (ConstructorItem) item.item;
 					constructorItem.setShapeSize(item, this.newSize);
-					client.playerMob.getInv().main.markDirty(this.slotIndex);
+					// The client already has the size it sent. Sending the item back would undo presses made in the meantime
+					if (constructorItem.getShapeSize(item) != this.newSize) {
+						client.playerMob.getInv().main.markDirty(this.slotIndex);
+					}
 				}
 			}
 		}

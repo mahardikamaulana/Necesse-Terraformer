@@ -9,6 +9,7 @@ import constructors.item.BuilderItem;
 import constructors.item.TerraformerItem;
 import necesse.engine.input.Control;
 import necesse.engine.input.InputID;
+import necesse.engine.localization.message.LocalMessage;
 import necesse.engine.modLoader.annotations.ModEntry;
 import necesse.engine.registries.ContainerRegistry;
 import necesse.engine.registries.ItemRegistry;
@@ -21,8 +22,6 @@ public class ConstructorsMod {
 	public static int BUILDER_CONTAINER;
 	public static int TERRAFORMER_ITEM;
 	public static int BUILDER_ITEM;
-	public static Control SIZE_UP;
-	public static Control SIZE_DOWN;
 
     public void init() {
     	
@@ -45,8 +44,8 @@ public class ConstructorsMod {
 
     	necesse.engine.registries.PacketRegistry.registerPacket(constructors.packet.PacketConstructorSize.class);
     	
-    	SIZE_UP = Control.addModControl(new Control(InputID.KEY_PERIOD, "terraformersizeup", new necesse.engine.localization.message.LocalMessage("terraformer", "terraformercontrolsizeup")));
-    	SIZE_DOWN = Control.addModControl(new Control(InputID.KEY_COMMA,  "terraformersizedown", new necesse.engine.localization.message.LocalMessage("terraformer", "terraformercontrolsizedown")));
+    	Control.addModControl(new ShapeSizeControl(InputID.KEY_PERIOD, "terraformersizeup", new LocalMessage("terraformer", "terraformercontrolsizeup"), 1));
+    	Control.addModControl(new ShapeSizeControl(InputID.KEY_COMMA, "terraformersizedown", new LocalMessage("terraformer", "terraformercontrolsizedown"), -1));
     }
 
     public void initResources() {

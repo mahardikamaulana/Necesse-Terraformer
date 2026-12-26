@@ -60,7 +60,7 @@ public abstract class ConstructorContainerForm<T extends ConstructorContainer> e
 			}
 		});
 
-		shapeSizeLabelText = new FormLocalLabel("shapesize", "0", new FontOptions(16), 0, 0, 0, 20);
+		shapeSizeLabelText = new FormLocalLabel(new StaticMessage("0"), new FontOptions(16), 0, 0, 0, 20);
 
 		FormIconButton iconPlusComponent = new FormIconButton(0, 0, bstPlus, 20, 20, new LocalMessage("terraformer", "increasesize"));
 		iconPlusComponent.onClicked((event) -> {
@@ -107,7 +107,10 @@ public abstract class ConstructorContainerForm<T extends ConstructorContainer> e
 
 		sizeAdjustmentWrapperBox.addComponent(flow.nextX(adjustmentAreaText));
 		sizeAdjustmentWrapperBox.addComponent(flow.nextX(iconMinusComponent, 10));
-		sizeAdjustmentWrapperBox.addComponent(flow.nextX(shapeSizeLabelText));
+		// Fixed width: the number changes, but the buttons should stay in place and never overlap two digits
+		int sizeLabelWidth = 34;
+		shapeSizeLabelText.setX(flow.next(sizeLabelWidth) + sizeLabelWidth / 2 - 5);
+		sizeAdjustmentWrapperBox.addComponent(shapeSizeLabelText);
 		sizeAdjustmentWrapperBox.addComponent(flow.nextX(iconPlusComponent, 10));
 		this.addComponent(sizeAdjustmentWrapperBox);
 		this.addComponent(shapeSelector);

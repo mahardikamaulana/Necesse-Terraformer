@@ -56,8 +56,10 @@ public abstract class ConstructorContainer extends ItemInventoryContainer {
 			protected void run(int size) {
 				InventoryItem item = getInventoryItem();
 				if (item != null && item.item instanceof ConstructorItem) {
-					((ConstructorItem) item.item).setShapeSize(item, size);
-					if (client.isServer()) {
+					ConstructorItem constructorItem = (ConstructorItem) item.item;
+					constructorItem.setShapeSize(item, size);
+					// The client already has the size it sent. Sending the item back would undo clicks made in the meantime
+					if (client.isServer() && constructorItem.getShapeSize(item) != size) {
 						ConstructorContainer.this.inventoryItemSlot.markDirty(client.playerMob.getInv());
 					}
 				}
