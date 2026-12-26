@@ -40,7 +40,8 @@ public class ConstructorTileDrawable extends SortedDrawable {
 		if (highlightTexture == null) return;
 
 		// Not lit by the level, so the guide stays readable at night and in caves
-		SharedTextureDrawOptions squares = highlightTexture.initSharedDraw();
+		// GameTexture.initSharedDraw() only exists in the new-renderer beta, this constructor is in both builds
+		SharedTextureDrawOptions squares = new SharedTextureDrawOptions(highlightTexture);
 		for (LevelTile[] row : this.targetTiles) {
 			for (LevelTile tile : row) {
 				if (tile == null) continue;
